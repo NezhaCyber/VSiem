@@ -367,17 +367,17 @@ fn provider_env(cfg config.Config) map[string]string {
 pub fn redact_signals(signals []ProviderSignal) []ProviderSignal {
 	mut out := []ProviderSignal{cap: signals.len}
 	for s in signals {
-		mut copy := s
-		if copy.summary.contains('apikey=') || copy.summary.contains('key=') {
-			copy.summary = 'redacted summary'
+		mut redacted := s
+		if redacted.summary.contains('apikey=') || redacted.summary.contains('key=') {
+			redacted.summary = 'redacted summary'
 		}
-		if copy.skip_reason.contains('apikey=') {
-			copy.skip_reason = 'missing or invalid credential'
+		if redacted.skip_reason.contains('apikey=') {
+			redacted.skip_reason = 'missing or invalid credential'
 		}
-		if copy.error_text.contains('apikey=') {
-			copy.error_text = 'provider error (details redacted)'
+		if redacted.error_text.contains('apikey=') {
+			redacted.error_text = 'provider error (details redacted)'
 		}
-		out << copy
+		out << redacted
 	}
 	return out
 }

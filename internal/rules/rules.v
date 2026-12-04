@@ -199,15 +199,15 @@ pub fn alerts_for(ds Dataset, events []model.Event, severity_floor model.Severit
 		}
 		// Profile isolation: an intl/auth rule never scores cn/auth telemetry,
 		// even when both were ingested into the same database.
-		mut scoped := events
-		if cr.profile != '' {
-			mut subset := []model.Event{}
+		mut scoped := []model.Event{cap: events.len}
+		if cr.profile == '' {
+			scoped << events
+		} else {
 			for ev in events {
 				if ev.profile == cr.profile {
-					subset << ev
+					scoped << ev
 				}
 			}
-			scoped = subset.clone()
 		}
 		if scoped.len == 0 {
 			continue

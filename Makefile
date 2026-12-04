@@ -4,7 +4,9 @@
 # The local V toolchain lives in .toolchain/v (see `make bootstrap`); if `v` is
 # already on PATH it is used instead. Override with `make V=/usr/local/bin/v`.
 
-V       ?= $(shell command -v v 2>/dev/null || echo .toolchain/v/v)
+# Prefer the pinned toolchain in .toolchain/v so builds are reproducible; fall
+# back to a `v` on PATH.
+V       ?= $(shell test -x .toolchain/v/v && echo .toolchain/v/v || command -v v 2>/dev/null || echo v)
 BIN     ?= bin/vsiem
 CONFIG  ?= config/config.yaml
 TESTDATA?= testdata
@@ -59,11 +61,19 @@ check:
 	$(V) test internal/
 	$(V) test cmd/
 
+# Demo runs against its own generated config so `make demo` never overwrites the
+# curated sample in config/config.yaml.
+DEMO_CONFIG ?= .vsiem/demo.yaml
+
 demo: build
-	./$(BIN) --config $(CONFIG) init --local --force
-	./$(BIN) --config $(CONFIG) ingest --source dir://$(TESTDATA)/logs --profile intl/auth
-	./$(BIN) --config $(CONFIG) rules --test
-	./$(BIN) --config $(CONFIG) tui --dump --width 120 --height 40
+	@mkdir -p .vsiem
+	@rm -f .vsiem/demo.db .vsiem/demo.db-wal .vsiem/demo.db-shm
+	./$(BIN) --config $(DEMO_CONFIG) --db .vsiem/demo.db init --local --force
+	./$(BIN) --config $(DEMO_CONFIG) --db .vsiem/demo.db ioc import --file $(TESTDATA)/feeds/threatfox_sample.json --source demo-intel
+	./$(BIN) --config $(DEMO_CONFIG) --db .vsiem/demo.db ingest --source dir://$(TESTDATA)/logs
+	./$(BIN) --config $(DEMO_CONFIG) --db .vsiem/demo.db rules test
+	./$(BIN) --config $(DEMO_CONFIG) --db .vsiem/demo.db tui --dump --width 120 --height 16
+	@echo 'demo: state in .vsiem/demo.db, config .vsiem/demo.yaml; repo config untouched'
 
 init:
 	./$(BIN) --config $(CONFIG) init --local

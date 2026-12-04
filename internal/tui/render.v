@@ -8,7 +8,6 @@ module tui
 
 import internal.model
 import internal.rules
-import internal.store
 import strings
 import time
 
@@ -166,17 +165,17 @@ fn truncate(s string, width int) string {
 // and size, which is what the snapshot test asserts.
 pub fn render_frame(vm &ViewModel, width int, height int) []Line {
 	mut lines := []Line{}
-	lines << header_line(vm, width)
-	lines << tabs_line(vm, width)
+	lines << header_line(vm)
+	lines << tabs_line(vm)
 	lines << text('─'.repeat(imax(0, width)), .dim)
 	match vm.tab {
 		.alerts { lines << alerts_body(vm, width, height) }
 		.explorer { lines << explorer_body(vm, width, height) }
-		.rules { lines << rules_body(vm, width, height) }
-		.clusters { lines << clusters_body(vm, width, height) }
+		.rules { lines << rules_body(vm) }
+		.clusters { lines << clusters_body(vm, height) }
 	}
 	lines << status_line(vm, width)
-	lines << footer_line(vm, width)
+	lines << footer_line(vm)
 	// pad to height so the term.ui painter clears cleanly
 	for lines.len < height {
 		lines << plain('')
@@ -226,7 +225,7 @@ fn fit_line(line Line, width int) Line {
 	}
 }
 
-fn header_line(vm &ViewModel, width int) Line {
+fn header_line(vm &ViewModel) Line {
 	mut spans := []Span{}
 	spans << Span{
 		text:  ' VSIEM '
@@ -262,7 +261,7 @@ fn header_line(vm &ViewModel, width int) Line {
 	}
 }
 
-fn tabs_line(vm &ViewModel, width int) Line {
+fn tabs_line(vm &ViewModel) Line {
 	tabs := [
 		TabDef{
 			label: '1'
@@ -391,7 +390,7 @@ fn explorer_body(vm &ViewModel, width int, height int) []Line {
 	return lines
 }
 
-fn rules_body(vm &ViewModel, width int, height int) []Line {
+fn rules_body(vm &ViewModel) []Line {
 	mut lines := []Line{}
 	lines << text('  PROFILE                        REGION   RULES', .title)
 	for p in vm.profiles {
@@ -404,7 +403,7 @@ fn rules_body(vm &ViewModel, width int, height int) []Line {
 	return lines
 }
 
-fn clusters_body(vm &ViewModel, width int, height int) []Line {
+fn clusters_body(vm &ViewModel, height int) []Line {
 	mut lines := []Line{}
 	max_rows := imax(3, (height - 10) / 3)
 	lines << text('  ROOT DOMAINS (rotating infra)        HITS  IOCs  MAX RISK', .title)
@@ -449,7 +448,7 @@ fn status_line(vm &ViewModel, width int) Line {
 	return text('  ${truncate(vm.status, imax(10, width - 4))}', vm.status_style)
 }
 
-fn footer_line(vm &ViewModel, width int) Line {
+fn footer_line(vm &ViewModel) Line {
 	keys := match vm.tab {
 		.alerts {
 			'1-4 tabs  ↑/↓ select  e export selected IOC  E export 24h  r reload  q quit'

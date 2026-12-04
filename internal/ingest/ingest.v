@@ -16,7 +16,6 @@ import internal.netx
 import json2
 import net.s3
 import os
-import time
 
 pub const gzip_magic = [u8(0x1f), u8(0x8b)]
 pub const max_object_bytes = 256 * 1024 * 1024

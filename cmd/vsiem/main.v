@@ -82,7 +82,7 @@ fn print_usage() {
 	println('  vsiem tui --dump --width 120 --height 40')
 }
 
-fn load_cfg(args Args, opts Options) !config.Config {
+fn load_cfg(opts Options) !config.Config {
 	mut cfg := config.load(opts.config_path) or {
 		if opts.config_path == 'config/config.yaml' {
 			// allow running from anywhere with the built-in defaults
@@ -96,14 +96,6 @@ fn load_cfg(args Args, opts Options) !config.Config {
 		cfg.deployment.db_path = opts.db_path
 	}
 	return cfg
-}
-
-fn print_json_or_table(json_doc string, table string, opts Options) {
-	if opts.json {
-		println(json_doc)
-	} else {
-		print(table)
-	}
 }
 
 // ---------------------------------------------------------------- init
@@ -209,13 +201,14 @@ fn starter_config() string {
 // ---------------------------------------------------------------- doctor
 
 fn cmd_doctor(args Args, opts Options) {
+	_ = args
 	mut failures := 0
 	mut warnings := 0
 	println('VSiem ${version} — environment check')
 	println('')
 	println('  [ ok ] V runtime: compiled native binary')
 	println('  [ ok ] config: ${opts.config_path}')
-	cfg := load_cfg(args, opts) or {
+	cfg := load_cfg(opts) or {
 		println('  [fail] config: ${err.msg()}')
 		failures++
 		config.defaults()
@@ -271,7 +264,8 @@ fn cmd_doctor(args Args, opts Options) {
 // ---------------------------------------------------------------- netcheck
 
 fn cmd_netcheck(args Args, opts Options) {
-	cfg := load_cfg(args, opts) or { config.defaults() }
+	_ = args
+	cfg := load_cfg(opts) or { config.defaults() }
 	client := netx.new_http_client(cfg.netx.doh_timeout_ms, 'vsiem-netcheck/0.1', 0)
 	probes := netx.default_probes()
 	results := netx.run_probes(&client, probes)
@@ -308,7 +302,7 @@ fn cmd_netcheck(args Args, opts Options) {
 // ---------------------------------------------------------------- rules
 
 fn cmd_rules(args Args, opts Options) {
-	cfg := load_cfg(args, opts) or { panic('config: ${err}') }
+	cfg := load_cfg(opts) or { panic('config: ${err}') }
 	sub := if args.rest.len > 0 { args.rest[0] } else { 'list' }
 	match sub {
 		'list' {
@@ -374,7 +368,7 @@ fn cmd_rules(args Args, opts Options) {
 // ---------------------------------------------------------------- ingest
 
 fn cmd_ingest(args Args, opts Options) {
-	cfg := load_cfg(args, opts) or { panic('config: ${err}') }
+	cfg := load_cfg(opts) or { panic('config: ${err}') }
 	mut p := ingest.new_pipeline(cfg) or {
 		eprintln('pipeline: ${err.msg()}')
 		exit(1)
@@ -440,7 +434,7 @@ fn print_ingest_stats(stats ingest.IngestStats, opts Options) {
 // ---------------------------------------------------------------- run
 
 fn cmd_run(args Args, opts Options) {
-	mut cfg := load_cfg(args, opts) or { panic('config: ${err}') }
+	mut cfg := load_cfg(opts) or { panic('config: ${err}') }
 	// Zero-setup operation: --offline and --no-feeds make a fully local daemon
 	// that never touches the network, which is also the air-gapped mode.
 	if args.has('offline') {
@@ -541,7 +535,7 @@ fn cmd_query(args Args, opts Options) {
 		eprintln('KQL error: ${err.msg()}')
 		exit(1)
 	}
-	cfg := load_cfg(args, opts) or { panic('config: ${err}') }
+	cfg := load_cfg(opts) or { panic('config: ${err}') }
 	mut st := store.open(cfg.deployment.db_path) or { panic('db: ${err}') }
 	defer { st.close() }
 	limit := args.int_flag('limit', 5000)
@@ -569,7 +563,7 @@ fn cmd_query(args Args, opts Options) {
 // ---------------------------------------------------------------- export
 
 fn cmd_export(args Args, opts Options) {
-	cfg := load_cfg(args, opts) or { panic('config: ${err}') }
+	cfg := load_cfg(opts) or { panic('config: ${err}') }
 	mut st := store.open(cfg.deployment.db_path) or { panic('db: ${err}') }
 	defer { st.close() }
 	since_s := parse_duration(args.get('since', '24h')) or { i64(86400) }
@@ -664,7 +658,7 @@ fn ioc_json(ioc model.Ioc) string {
 // ---------------------------------------------------------------- ioc
 
 fn cmd_ioc(args Args, opts Options) {
-	cfg := load_cfg(args, opts) or { panic('config: ${err}') }
+	cfg := load_cfg(opts) or { panic('config: ${err}') }
 	sub := if args.rest.len > 0 { args.rest[0] } else { 'list' }
 	mut st := store.open(cfg.deployment.db_path) or { panic('db: ${err}') }
 	defer { st.close() }
@@ -793,7 +787,7 @@ fn cmd_ioc(args Args, opts Options) {
 // ---------------------------------------------------------------- alert
 
 fn cmd_alert(args Args, opts Options) {
-	cfg := load_cfg(args, opts) or { panic('config: ${err}') }
+	cfg := load_cfg(opts) or { panic('config: ${err}') }
 	sub := if args.rest.len > 0 { args.rest[0] } else { 'test' }
 	mut st := store.open(cfg.deployment.db_path) or { panic('db: ${err}') }
 	defer { st.close() }
@@ -869,7 +863,7 @@ fn cmd_alert(args Args, opts Options) {
 // ---------------------------------------------------------------- tui
 
 fn cmd_tui(args Args, opts Options) {
-	cfg := load_cfg(args, opts) or { panic('config: ${err}') }
+	cfg := load_cfg(opts) or { panic('config: ${err}') }
 	vm := tui.load_view_model(cfg, 0) or {
 		eprintln('cannot load view model: ${err.msg()}')
 		exit(1)
@@ -889,7 +883,7 @@ fn cmd_tui(args Args, opts Options) {
 // ---------------------------------------------------------------- db
 
 fn cmd_db(args Args, opts Options) {
-	cfg := load_cfg(args, opts) or { panic('config: ${err}') }
+	cfg := load_cfg(opts) or { panic('config: ${err}') }
 	mut st := store.open(cfg.deployment.db_path) or { panic('db: ${err}') }
 	defer { st.close() }
 	sub := if args.rest.len > 0 { args.rest[0] } else { 'stats' }
