@@ -1,0 +1,5 @@
+{"@timestamp": "2026-01-01T00:00:10Z", "client_ip": "198.51.100.4", "query_name": "evil.example.com", "event_type": "dns_query", "action": "dns_query", "severity": "high"}
+{"@timestamp": "2026-01-01T00:00:20Z", "client_ip": "198.51.100.4", "query_name": "b.evil.example.com", "event_type": "dns_query", "action": "dns_query"}
+{"@timestamp": "2026-01-01T00:00:30Z", "client_ip": "192.0.2.77", "query_name": "brand-new.evil.com", "event_type": "dns_query", "action": "dns_query"}
+{"@timestamp": "2026-01-01T00:00:40Z", "client_ip": "192.0.2.77", "query_name": "good.example.org", "event_type": "dns_query", "action": "dns_query"}
+{"@timestamp": "2026-01-01T00:00:50Z", "client_ip": "192.0.2.77", "query_name": "xj3k9d2m8q1z7v4b6n0p5r2t.example", "event_type": "dns_query", "action": "dns_query"}

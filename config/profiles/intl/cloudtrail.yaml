@@ -1,0 +1,77 @@
+# ============================================================================
+#  Profile: intl/cloudtrail
+#  AWS control-plane telemetry from the global path.
+#
+#  Field mapping: CloudTrail JSON is flattened by the normalizer, so
+#  eventName -> action, eventSource -> source/extra.eventsource,
+#  sourceIPAddress -> src_ip, userIdentity.* -> extra.userIdentity.*
+# ============================================================================
+profile: intl/cloudtrail
+region: intl
+version: 1
+rules:
+  - id: CT-001
+    name: Root account console login
+    description: The root identity signed in interactively; verify it was planned.
+    severity: critical
+    kql: |
+      CloudTrail
+      | where action has "ConsoleLogin" and user contains "root"
+      | project timestamp, user, src_ip, action, severity
+    min_rows: 1
+    cooldown_s: 600
+    tags: [cloudtrail, root]
+    mitre: [T1078.004]
+
+  - id: CT-002
+    name: Console login without MFA
+    description: CloudTrail reports MFAUsed=No on an interactive login.
+    severity: high
+    kql: |
+      CloudTrail
+      | where action has "ConsoleLogin" and extra.additionalEventData.MFAUsed == "No"
+      | project timestamp, user, src_ip, action
+    min_rows: 1
+    cooldown_s: 900
+    tags: [cloudtrail, mfa]
+    mitre: [T1078.004]
+
+  - id: CT-003
+    name: IAM credential or policy modification
+    description: Access keys attached, policies mutated or users created.
+    severity: high
+    kql: |
+      CloudTrail
+      | where action in ("AttachUserPolicy", "PutUserPolicy", "CreateAccessKey", "CreateUser", "UpdateAssumeRolePolicy")
+      | project timestamp, user, src_ip, action, extra.requestParameters.userName
+    min_rows: 1
+    cooldown_s: 900
+    tags: [cloudtrail, iam, persistence]
+    mitre: [T1098]
+
+  - id: CT-004
+    name: Bucket made public
+    description: Bucket ACL or policy change that grants public access.
+    severity: critical
+    kql: |
+      CloudTrail
+      | where action in ("PutBucketAcl", "PutBucketPolicy", "PutPublicAccessBlock")
+      | where raw contains "public-read" or raw contains "AllUsers" or raw contains "AuthenticatedUsers"
+      | project timestamp, user, src_ip, action, raw
+    min_rows: 1
+    cooldown_s: 900
+    tags: [cloudtrail, data-exposure]
+    mitre: [T1530]
+
+  - id: CT-005
+    name: Audit trail tampering
+    description: CloudTrail logging stopped, trail deleted, or S3 log bucket touched.
+    severity: critical
+    kql: |
+      CloudTrail
+      | where action in ("StopLogging", "DeleteTrail", "UpdateTrail", "PutEventSelectors")
+      | project timestamp, user, src_ip, action
+    min_rows: 1
+    cooldown_s: 300
+    tags: [cloudtrail, defense-evasion]
+    mitre: [T1562.008]

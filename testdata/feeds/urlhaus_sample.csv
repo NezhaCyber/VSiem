@@ -1,0 +1,3 @@
+id,dateadded,url,url_status,last_online,threat,tags,urlhaus_link,reporter
+1,2026-01-01 00:00:00,http://evil.example.com/payload/a.bin,online,2026-01-01 00:00:00,malware_download,"elf,mozi",https://urlhaus.abuse.ch/url/1/,testdata
+2,2026-01-01 01:00:00,https://login.evil.example.net/verify,online,2026-01-01 02:00:00,phishing,"phish",https://urlhaus.abuse.ch/url/2/,testdata

@@ -1,0 +1,65 @@
+# ============================================================================
+#  Profile: cn/cloudtrail
+#  Domestic cloud control-plane telemetry: Alibaba Cloud ActionTrail,
+#  Tencent Cloud Audit (CAM), Huawei Cloud CTS.
+#
+#  Field mapping: eventName -> action, sourceIpAddress -> src_ip,
+#  userIdentity.* -> extra.userIdentity.*, requestParameters.* -> extra.*
+# ============================================================================
+profile: cn/cloudtrail
+region: cn
+version: 1
+rules:
+  - id: CN-CT-001
+    name: Root/primary account interactive login
+    description: The root account (Aliyun/Tencent/Huawei) signed in interactively.
+    severity: critical
+    kql: |
+      CloudTrail
+      | where user contains "root" or user contains "PrimaryAccount"
+      | where action contains "Login" or action contains "ConsoleLogin"
+      | project timestamp, user, src_ip, action
+    min_rows: 1
+    cooldown_s: 600
+    tags: [cloudtrail, root, cn]
+    mitre: [T1078.004]
+
+  - id: CN-CT-002
+    name: Access key created or attached
+    description: RAM/CAM/IAM access key creation or policy attachment.
+    severity: high
+    kql: |
+      CloudTrail
+      | where action in ("CreateAccessKey", "AttachPolicyToUser", "CreateUser", "CreateLoginProfile", "UpdateAccessKey")
+      | project timestamp, user, src_ip, action, extra.requestParameters.userName
+    min_rows: 1
+    cooldown_s: 900
+    tags: [cloudtrail, iam, persistence, cn]
+    mitre: [T1098.001]
+
+  - id: CN-CT-003
+    name: Object storage bucket made public
+    description: OSS/COS/OBS ACL or policy change granting public access.
+    severity: critical
+    kql: |
+      CloudTrail
+      | where action in ("PutBucketAcl", "PutBucketPolicy", "PutBucketPublicAccessBlock")
+      | where raw contains "public" or raw contains "AllUsers"
+      | project timestamp, user, src_ip, action, raw
+    min_rows: 1
+    cooldown_s: 900
+    tags: [cloudtrail, data-exposure, cn]
+    mitre: [T1530]
+
+  - id: CN-CT-004
+    name: Audit trail disabled
+    description: ActionTrail/CAM audit logging stopped or trail deleted.
+    severity: critical
+    kql: |
+      CloudTrail
+      | where action in ("StopLogging", "DeleteTrail", "UpdateTrail", "DeleteAudit")
+      | project timestamp, user, src_ip, action
+    min_rows: 1
+    cooldown_s: 300
+    tags: [cloudtrail, defense-evasion, cn]
+    mitre: [T1562.008]

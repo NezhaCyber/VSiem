@@ -1,0 +1,75 @@
+# ============================================================================
+#  Profile: intl/dns_proxy
+#  Recursive/proxy DNS telemetry from the global path (Cloudflare, Quad9,
+#  corporate resolvers, browser DoH where visible).
+# ============================================================================
+profile: intl/dns_proxy
+region: intl
+version: 1
+rules:
+  - id: DNS-001
+    name: DNS query for a high-risk indicator
+    description: Resolved hostname matches an IOC the database scores 70 or higher.
+    severity: critical
+    kql: |
+      DnsLogs
+      | where ioc.matched == true and ioc.risk >= 70
+      | project timestamp, src_ip, domain, ioc.type, ioc.verdict, ioc.risk
+    min_rows: 1
+    cooldown_s: 600
+    tags: [dns, ioc]
+    mitre: [T1071.004]
+
+  - id: DNS-002
+    name: New host under a known-bad root domain
+    description: Root-domain clustering caught rotating attacker infrastructure.
+    severity: high
+    kql: |
+      DnsLogs
+      | where extra.ioc.pattern == "root_domain_cluster"
+      | project timestamp, src_ip, domain, root_domain, ioc.risk
+    min_rows: 1
+    cooldown_s: 1200
+    tags: [dns, infrastructure-rotation]
+    mitre: [T1583.001]
+
+  - id: DNS-003
+    name: DGA-like hostname
+    description: Long random-looking label in the queried name.
+    severity: high
+    kql: |
+      DnsLogs
+      | where domain matches regex "^[a-z0-9]{16,}[.]"
+      | project timestamp, src_ip, domain, ioc.verdict
+    min_rows: 1
+    cooldown_s: 1800
+    tags: [dns, dga]
+    mitre: [T1568.002]
+
+  - id: DNS-004
+    name: Query to a high-abuse TLD
+    description: Names under TLDs disproportionately used for phishing and malware delivery.
+    severity: medium
+    kql: |
+      DnsLogs
+      | where domain endswith ".top" or domain endswith ".xyz" or domain endswith ".tk"
+          or domain endswith ".click" or domain endswith ".rest"
+      | summarize count() as queries by domain, src_ip
+      | where queries >= 1
+    min_rows: 1
+    cooldown_s: 3600
+    tags: [dns, tld]
+    mitre: [T1583.001]
+
+  - id: DNS-005
+    name: High-volume queries to one domain from one host
+    description: Beacon-like query cadence or exfiltration channel candidate.
+    severity: high
+    kql: |
+      DnsLogs
+      | summarize count() as queries, countdistinct(bin(timestamp, 5m)) as buckets by domain, src_ip
+      | where queries >= 50 and buckets >= 5
+    min_rows: 1
+    cooldown_s: 1800
+    tags: [dns, beacon]
+    mitre: [T1071.004]

@@ -1,0 +1,37 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install V
+        run: |
+          git clone --depth 1 https://github.com/vlang/v /tmp/v
+          make -C /tmp/v
+          echo "/tmp/v" >> "$GITHUB_PATH"
+      - name: v version
+        run: v version
+      - name: Format check
+        run: v fmt -verify cmd/ internal/
+      - name: Vet
+        run: v vet cmd/ internal/
+      - name: Tests
+        run: v test internal/ && v test cmd/
+      - name: Release build
+        run: make build-release
+      - name: Smoke test
+        run: |
+          ./bin/vsiem init --local --force
+          ./bin/vsiem ioc import --file testdata/feeds/threatfox_sample.json --source ci
+          ./bin/vsiem ingest --source dir://testdata/logs
+          ./bin/vsiem rules validate
+          ./bin/vsiem tui --dump --width 120 --height 40 > /tmp/frame.txt
+          grep -q "VSIEM" /tmp/frame.txt
+          ./bin/vsiem export --since 720h --min-risk 0 --out /tmp/iocs.csv
+          test -s /tmp/iocs.csv

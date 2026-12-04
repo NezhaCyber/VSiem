@@ -1,0 +1,62 @@
+# ============================================================================
+#  Profile: cn/dns_proxy
+#  Mainland resolver telemetry (AliDNS 223.5.5.5, DNSPod 119.29.29.29,
+#  enterprise resolvers, ISP caches).
+# ============================================================================
+profile: cn/dns_proxy
+region: cn
+version: 1
+rules:
+  - id: CN-DNS-001
+    name: Resolution of a domestic threat indicator
+    description: Query matched an IOC sourced from domestic intelligence (ThreatBook/CN feeds).
+    severity: critical
+    kql: |
+      DnsLogs
+      | where ioc.matched == true and ioc.risk >= 65
+      | project timestamp, src_ip, domain, ioc.type, ioc.verdict, ioc.risk
+    min_rows: 1
+    cooldown_s: 600
+    tags: [dns, ioc, cn]
+    mitre: [T1071.004]
+
+  - id: CN-DNS-002
+    name: Rotating hostnames under a bad domestic root
+    description: New .cn/.com.cn host sharing parentage with confirmed malicious infrastructure.
+    severity: high
+    kql: |
+      DnsLogs
+      | where extra.ioc.pattern == "root_domain_cluster"
+      | where domain endswith ".cn" or domain endswith ".com.cn" or domain endswith ".net.cn"
+      | project timestamp, src_ip, domain, root_domain, ioc.risk
+    min_rows: 1
+    cooldown_s: 1200
+    tags: [dns, cn, infrastructure-rotation]
+    mitre: [T1583.001]
+
+  - id: CN-DNS-003
+    name: NXDOMAIN burst from one host
+    description: DGA-style lookup storm against the domestic resolvers.
+    severity: high
+    kql: |
+      DnsLogs
+      | where action has "nxdomain" or raw has "NXDOMAIN"
+      | summarize count() as lookups by src_ip, bin(timestamp, 5m)
+      | where lookups >= 30
+    min_rows: 1
+    cooldown_s: 1800
+    tags: [dns, dga, cn]
+    mitre: [T1568.002]
+
+  - id: CN-DNS-004
+    name: DGA-like hostname on the domestic path
+    description: Long random-looking label resolved through a mainland resolver.
+    severity: medium
+    kql: |
+      DnsLogs
+      | where domain matches regex "^[a-z0-9]{16,}[.]"
+      | project timestamp, src_ip, domain
+    min_rows: 1
+    cooldown_s: 3600
+    tags: [dns, dga, cn]
+    mitre: [T1568.002]

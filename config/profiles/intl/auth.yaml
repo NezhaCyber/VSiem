@@ -1,0 +1,82 @@
+# ============================================================================
+#  Profile: intl/auth
+#  Authentication telemetry from global-facing identity providers (Okta, Entra,
+#  Keycloak, sshd, VPN concentrators).
+#
+#  Rules are curated KQL. Every query is compiled and validated by
+#  `vsiem rules validate`; an unparsable rule aborts startup by design.
+# ============================================================================
+profile: intl/auth
+region: intl
+version: 1
+rules:
+  - id: AUTH-001
+    name: Brute force against a single account
+    description: One identity accumulating failed authentications from a limited set of sources.
+    severity: high
+    kql: |
+      AuthLogs
+      | where action contains "fail" or raw contains "failed"
+      | summarize count() as failures, countdistinct(src_ip) as sources by user, src_ip
+      | where failures >= 5
+      | sort by failures desc
+    min_rows: 1
+    cooldown_s: 900
+    tags: [auth, brute-force]
+    mitre: [T1110.001]
+
+  - id: AUTH-002
+    name: Password spray across many accounts
+    description: A single source trying few passwords on many identities.
+    severity: critical
+    kql: |
+      AuthLogs
+      | where action contains "fail"
+      | summarize countdistinct(user) as identities, count() as attempts by src_ip
+      | where identities >= 8 and attempts >= 10
+    min_rows: 1
+    cooldown_s: 1800
+    tags: [auth, password-spray]
+    mitre: [T1110.003]
+
+  - id: AUTH-003
+    name: Successful login from a known-bad IP
+    description: Authentication succeeded from an indicator the IOC database already scores highly.
+    severity: critical
+    kql: |
+      AuthLogs
+      | where action has "success" or action has "accepted" or action has "allow"
+      | where ioc.matched == true and ioc.risk >= 60
+      | project timestamp, user, src_ip, action, ioc.verdict, ioc.risk
+    min_rows: 1
+    cooldown_s: 600
+    tags: [auth, ioc]
+    mitre: [T1078]
+
+  - id: AUTH-004
+    name: Login from rotating infrastructure under a bad root domain
+    description: Pattern hit on a brand-new hostname that shares parentage with known-bad domains.
+    severity: high
+    kql: |
+      AuthLogs
+      | where ioc.matched == true and ioc.verdict == "suspicious"
+      | where ioc.root_domain_hits >= 3
+      | project timestamp, src_ip, domain, root_domain, ioc.risk
+    min_rows: 1
+    cooldown_s: 1800
+    tags: [auth, infrastructure-rotation]
+    mitre: [T1583.001]
+
+  - id: AUTH-005
+    name: Authentication volume spike for one identity
+    description: Twenty or more authentication events for one identity inside an hour.
+    severity: medium
+    kql: |
+      AuthLogs
+      | summarize count() as events by bin(timestamp, 1h), user
+      | where events >= 20
+      | sort by events desc
+    min_rows: 1
+    cooldown_s: 3600
+    tags: [auth, volume]
+    mitre: [T1078]

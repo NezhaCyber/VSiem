@@ -1,0 +1,11 @@
+[
+{
+"@timestamp": "2026-01-01T00:01:40Z",
+"sourceIPAddress": "203.0.113.77",
+"userIdentity": {
+"arn": "arn:aws:iam::1:user/root"
+},
+"eventName": "ConsoleLogin",
+"severity": "high"
+}
+]

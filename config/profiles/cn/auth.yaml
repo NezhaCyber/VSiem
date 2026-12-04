@@ -1,0 +1,67 @@
+# ============================================================================
+#  Profile: cn/auth
+#  Authentication telemetry on the mainland path (Alibaba RAM, Tencent CAM,
+#  Huawei IAM, domestic VPN/SSO).
+#
+#  This profile exists because the domestic identity plane has different action
+#  names and a different baseline. Keeping it separate means a rule tuned for
+#  Okta never silently misfires on RAM.
+# ============================================================================
+profile: cn/auth
+region: cn
+version: 1
+rules:
+  - id: CN-AUTH-001
+    name: Brute force against a domestic identity
+    description: Failed authentication burst against RAM/CAM/SSO identities.
+    severity: high
+    kql: |
+      AuthLogs
+      | where action contains "fail"
+      | summarize count() as failures, countdistinct(src_ip) as sources by user, src_ip
+      | where failures >= 5
+    min_rows: 1
+    cooldown_s: 900
+    tags: [auth, brute-force, cn]
+    mitre: [T1110.001]
+
+  - id: CN-AUTH-002
+    name: Domestic admin login from a foreign address
+    description: RAM/CAM administrator authenticated from outside the expected address space.
+    severity: high
+    kql: |
+      AuthLogs
+      | where user contains "admin" or user contains "ram_" or user contains "cam_"
+      | where ioc.matched == true or ioc.verdict == "suspicious"
+      | project timestamp, user, src_ip, action, ioc.risk
+    min_rows: 1
+    cooldown_s: 1200
+    tags: [auth, cn, geo]
+    mitre: [T1078.004]
+
+  - id: CN-AUTH-003
+    name: Successful login from a malicious IP
+    description: Authentication succeeded from an indicator with a confirmed malicious verdict.
+    severity: critical
+    kql: |
+      AuthLogs
+      | where action has "success"
+      | where ioc.matched == true and ioc.verdict == "malicious"
+      | project timestamp, user, src_ip, ioc.value, ioc.risk
+    min_rows: 1
+    cooldown_s: 600
+    tags: [auth, ioc, cn]
+    mitre: [T1078]
+
+  - id: CN-AUTH-004
+    name: Authentication volume spike for one domestic identity
+    description: Twenty or more authentication events for one identity inside an hour.
+    severity: medium
+    kql: |
+      AuthLogs
+      | summarize count() as events by bin(timestamp, 1h), user
+      | where events >= 20
+    min_rows: 1
+    cooldown_s: 3600
+    tags: [auth, volume, cn]
+    mitre: [T1078]

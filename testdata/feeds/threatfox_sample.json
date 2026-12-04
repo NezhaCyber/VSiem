@@ -1,0 +1,5 @@
+{"query_status":"ok","data":[
+ {"ioc":"x.evil.com","ioc_type":"domain","threat_type":"botnet_cc","malware":"win.cobalt_strike","confidence_level":90,"first_seen":"2026-01-01 00:00:00","last_seen":"2026-01-02 00:00:00","tags":["c2","cobalt"]},
+ {"ioc":"y.evil.com","ioc_type":"domain","threat_type":"botnet_cc","malware":"win.mozi","confidence_level":80,"first_seen":"2026-01-01 00:00:00","tags":["c2"]},
+ {"ioc":"203.0.113.9","ioc_type":"ipv4","threat_type":"botnet_cc","malware":"linux.mirai","confidence_level":100,"first_seen":"2026-01-01 00:00:00","tags":["c2"]}
+]}

@@ -1,0 +1,28 @@
+# Build artifacts
+/bin/
+/vsiem
+*.exe
+*.so
+*.dylib
+*.o
+
+# Local toolchain (self-contained V bootstrap, see docs/11-deployment.md)
+/.toolchain/
+# scratch probes from environment bring-up (never source)
+/.probe*/
+*.probe
+# OS noise at any depth
+**/.DS_Store
+
+# Local runtime state
+/.vsiem/
+*.db
+*.db-wal
+*.db-shm
+/outbox/
+/exports/
+
+# Editor / OS noise
+.idea/
+.vscode/
+*.swp

@@ -1,0 +1,60 @@
+# ============================================================================
+#  Profile: cn/agent_telemetry
+#  Endpoint telemetry from hosts behind the mainland network. Same offensive
+#  tooling, different localisation (Chinese AV/EDR products, domestic C2).
+# ============================================================================
+profile: cn/agent_telemetry
+region: cn
+version: 1
+rules:
+  - id: CN-AG-001
+    name: Known credential-dumping tooling
+    description: Process image matches curated offensive tooling names.
+    severity: critical
+    kql: |
+      AgentEvents
+      | where process matches regex "(mimikatz|rubeus|sharphound|nanodump|pypykatz)"
+      | project timestamp, process, user, raw
+    min_rows: 1
+    cooldown_s: 600
+    tags: [endpoint, credential-access, cn]
+    mitre: [T1003]
+
+  - id: CN-AG-002
+    name: Encoded PowerShell or certutil download
+    description: Encoded command lines or certutil used for remote payload retrieval.
+    severity: high
+    kql: |
+      AgentEvents
+      | where raw matches regex "(-enc |-encodedcommand |certutil[.]exe -urlcache)"
+      | project timestamp, process, user, raw
+    min_rows: 1
+    cooldown_s: 600
+    tags: [endpoint, execution, cn]
+    mitre: [T1059.001]
+
+  - id: CN-AG-003
+    name: File hash matches domestic intelligence
+    description: Hash confirmed malicious by the IOC database (CN feed corroboration).
+    severity: critical
+    kql: |
+      AgentEvents
+      | where ioc.matched == true and ioc.verdict == "malicious"
+      | project timestamp, process, ioc.value, ioc.risk
+    min_rows: 1
+    cooldown_s: 900
+    tags: [endpoint, ioc, cn]
+    mitre: [T1204]
+
+  - id: CN-AG-004
+    name: Domestic C2 framework artifacts
+    description: Command lines referencing post-exploitation frameworks seen in CN campaigns.
+    severity: high
+    kql: |
+      AgentEvents
+      | where raw matches regex "(beacon|meterpreter|sliver|ghost[.]rat|godzilla|behinder)"
+      | project timestamp, process, user, raw
+    min_rows: 1
+    cooldown_s: 900
+    tags: [endpoint, c2, cn]
+    mitre: [T1105]

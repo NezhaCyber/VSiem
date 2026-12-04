@@ -1,0 +1,72 @@
+# ============================================================================
+#  Profile: intl/agent_telemetry
+#  Endpoint telemetry (EDR/OSQuery/Sysmon-shaped) from the global path.
+# ============================================================================
+profile: intl/agent_telemetry
+region: intl
+version: 1
+rules:
+  - id: AG-001
+    name: Known credential-dumping tooling
+    description: Process image matches a curated set of offensive tools.
+    severity: critical
+    kql: |
+      AgentEvents
+      | where process matches regex "(mimikatz|rubeus|sharphound|nanodump|pypykatz)"
+      | project timestamp, src_ip, process, user, raw
+    min_rows: 1
+    cooldown_s: 600
+    tags: [endpoint, credential-access]
+    mitre: [T1003]
+
+  - id: AG-002
+    name: Encoded PowerShell command
+    description: Powershell invoked with -enc/-EncodedCommand and a long base64 blob.
+    severity: high
+    kql: |
+      AgentEvents
+      | where raw matches regex "(-enc |-encodedcommand |-e )[ ]*[A-Za-z0-9+/=]{20,}"
+      | project timestamp, process, user, raw
+    min_rows: 1
+    cooldown_s: 600
+    tags: [endpoint, execution]
+    mitre: [T1059.001]
+
+  - id: AG-003
+    name: LSASS access or process dump
+    description: LSASS targeted directly or via a dumping utility.
+    severity: critical
+    kql: |
+      AgentEvents
+      | where raw matches regex "(lsass[.]exe|procdump|comsvcs[.]dll)"
+      | project timestamp, process, user, raw
+    min_rows: 1
+    cooldown_s: 600
+    tags: [endpoint, credential-access]
+    mitre: [T1003.001]
+
+  - id: AG-004
+    name: File hash matches a known-bad sample
+    description: A process or file hash is present in the IOC database.
+    severity: critical
+    kql: |
+      AgentEvents
+      | where ioc.matched == true and ioc.risk >= 70
+      | project timestamp, process, user, ioc.value, ioc.risk
+    min_rows: 1
+    cooldown_s: 900
+    tags: [endpoint, ioc]
+    mitre: [T1204]
+
+  - id: AG-005
+    name: C2 framework artifacts on the endpoint
+    description: Command lines referencing common post-exploitation frameworks.
+    severity: high
+    kql: |
+      AgentEvents
+      | where raw matches regex "(meterpreter|sliver|beacon[.]dll|csstrike|cobaltstrike)"
+      | project timestamp, process, user, raw
+    min_rows: 1
+    cooldown_s: 900
+    tags: [endpoint, c2]
+    mitre: [T1105]

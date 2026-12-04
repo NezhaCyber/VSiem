@@ -1,0 +1,288 @@
+# ============================================================================
+#  VSiem global configuration
+#  ---------------------------------------------------------------------------
+#  This file holds system-wide constants and the outbound alert sinks.
+#  Detection logic does NOT live here: see profiles/<region>/<domain>.yaml.
+#
+#  Secrets are referenced as ${ENV_VAR} and resolved at load time; the file
+#  itself is safe to commit. Anything needed at send time (tokens, SMTP
+#  passwords) is read from the environment by name only.
+#
+#  Everything below is optional -- absent keys keep the built-in defaults that
+#  are documented next to them in internal/config/config.v.
+# ============================================================================
+
+version: 1
+
+deployment:
+  name: vsiem-prod
+  # auto = enrich through both intl and cn providers, preferring whichever
+  # probe is healthy at startup (see `vsiem netcheck`).
+  region_preference: auto          # auto | intl | cn
+  timezone: UTC
+  data_dir: .vsiem
+  db_path: .vsiem/vsiem.db
+  event_retention_days: 30
+  ioc_retention_days: 180
+
+ingest:
+  batch_size: 500
+  poll_interval_s: 30
+  max_line_bytes: 65536
+  formats: [json, jsonl, csv, text]
+  s3:
+    # disabled by default: a fresh install must run without AWS credentials.
+    # Flip to true (and provide credentials) to poll the extra bucket.
+    enabled: false
+    bucket: ${VSIEM_S3_BUCKET:-vsiem-extra-logs}
+    prefix: logs/
+    region: ${AWS_REGION:-us-east-1}
+    # Leave empty for AWS; set for MinIO/Cloudflare R2/Backblaze B2.
+    endpoint: ""
+    max_objects: 500
+    delete_after: false
+  sqs:
+    enabled: false
+    queue_url: ${VSIEM_SQS_QUEUE_URL:-}
+    region: ${AWS_REGION:-us-east-1}
+    wait_seconds: 20
+    max_messages: 10
+    visibility_timeout: 60
+  sources:
+    - name: local-drop
+      uri: dir://testdata/logs
+      profile: intl/auth
+      format: auto
+      region: intl
+
+enrichment:
+  enabled: true
+  # offline_mode: true makes the daemon use only the local IOC DB (air-gapped /
+  # GFW-blackout operation). No outbound HTTP is attempted in that mode.
+  offline_mode: false
+  sync_feeds: true
+  cache_ttl_s: 900
+  providers:
+    timeout_ms: 4000
+    max_retries: 1
+    rate_limit_per_min: 60
+    intl:
+      enabled: true
+      resolvers:
+        - https://cloudflare-dns.com/dns-query
+        - https://dns.google/resolve
+      shodan_internetdb: true
+      virustotal: true
+      virustotal_key_env: VT_API_KEY
+      urlscan: true
+      urlscan_key_env: URLSCAN_API_KEY
+      otx: true
+      otx_key_env: OTX_API_KEY
+      abuseipdb: true
+      abuseipdb_key_env: ABUSEIPDB_API_KEY
+      crt_sh: true
+      rdap: true
+    cn:
+      enabled: true
+      resolvers:
+        - https://223.5.5.5/resolve
+        - https://doh.pub/dns-query
+      threatbook: true
+      threatbook_key_env: THREATBOOK_API_KEY
+      fofa: true
+      fofa_key_env: FOFA_API_KEY
+      fofa_email_env: FOFA_EMAIL
+      quake: true
+      quake_key_env: QUAKE_API_KEY
+      whois_cn: true
+      rdap: true
+  feeds:
+    - name: urlhaus
+      url: https://urlhaus.abuse.ch/downloads/csv_recent/
+      format: csv
+      region: intl
+      enabled: true
+      cadence_s: 3600
+      ioc_type: url
+      verdict: malicious
+      tags: [urlhaus, abuse.ch]
+    - name: threatfox
+      url: https://threatfox.abuse.ch/export/json/recent/
+      format: json
+      region: intl
+      enabled: true
+      cadence_s: 3600
+      verdict: malicious
+      tags: [threatfox, abuse.ch]
+    - name: feodo
+      url: https://feodotracker.abuse.ch/downloads/ipblocklist.csv
+      format: csv
+      region: intl
+      enabled: true
+      cadence_s: 1800
+      ioc_type: ipv4
+      verdict: malicious
+      tags: [feodo, c2]
+    - name: openphish
+      url: https://openphish.com/feed.txt
+      format: txt
+      region: intl
+      enabled: true
+      cadence_s: 3600
+      ioc_type: url
+      verdict: malicious
+      tags: [openphish, phishing]
+    - name: blocklist_de
+      url: https://lists.blocklist.de/lists/all.txt
+      format: txt
+      region: intl
+      enabled: true
+      cadence_s: 7200
+      ioc_type: ipv4
+      verdict: suspicious
+      tags: [blocklist.de, bruteforce]
+    - name: cisa_kev
+      url: https://www.cisa.gov/sites/default/files/feeds/known_exploited_vulnerabilities.json
+      format: kev
+      region: intl
+      enabled: true
+      cadence_s: 21600
+      ioc_type: cve
+      verdict: suspicious
+      tags: [kev, cisa, exploited]
+  risk:
+    verdict_malicious: 70
+    verdict_suspicious: 45
+    verdict_unknown: 20
+    verdict_benign: 5
+    per_source: 6
+    max_source_bonus: 24
+    recency_window_hours: 72
+    recency_max: 8
+    max_hit_bonus: 12
+    hit_pressure: 4
+    api_bonus: 6
+    dispatched_bonus: 10
+
+detection:
+  profiles_dir: config/profiles
+  # Profile names are path-relative to profiles_dir, without the .yaml suffix.
+  # Activating both regions means an incident spanning CN and global telemetry
+  # is detected by one daemon.
+  active_profiles:
+    - intl/auth
+    - intl/dns_proxy
+    - intl/cloudtrail
+    - intl/agent_telemetry
+    - cn/auth
+    - cn/dns_proxy
+    - cn/cloudtrail
+    - cn/agent_telemetry
+  min_severity: low
+  default_cooldown_s: 900
+  max_alert_rows: 500
+
+# ============================================================================
+#  Alert sinks
+#  ---------------------------------------------------------------------------
+#  kind: slack | discord | telegram | tiktok | email | webhook
+#  Routing: `min_severity` and `profiles` filter per channel, so P0 detections
+#  can page while low-signal noise goes to a chat channel only.
+#  Delivery is at-least-once: failures are queued to alerts.outbox_dir and
+#  retried by `vsiem alert flush`.
+# ============================================================================
+alerts:
+  enabled: true
+  offline_queue: true
+  outbox_dir: .vsiem/outbox
+  group_window_s: 60
+  channels:
+    - name: soc-slack
+      kind: slack
+      enabled: true
+      region: global
+      min_severity: medium
+      webhook_url: ${SLACK_WEBHOOK_URL}
+      timeout_ms: 5000
+      retry_max: 2
+
+    - name: p0-discord
+      kind: discord
+      enabled: true
+      region: global
+      min_severity: critical
+      webhook_url: ${DISCORD_WEBHOOK_URL}
+      template: embed
+      retry_max: 3
+
+    - name: oncall-telegram
+      kind: telegram
+      enabled: true
+      region: intl
+      min_severity: high
+      bot_token_env: TELEGRAM_BOT_TOKEN
+      chat_id: ${TELEGRAM_CHAT_ID}
+      retry_max: 2
+
+    # TikTok has no generic inbound webhook. This sink targets the Events/Leads
+    # API receiver you own; `vsiem alert test --channel tiktok-ops` verifies the
+    # contract without spending any ad-platform quota.
+    - name: tiktok-ops
+      kind: tiktok
+      enabled: false
+      region: global
+      min_severity: high
+      webhook_url: ${TIKTOK_EVENTS_ENDPOINT}
+      access_token_env: TIKTOK_ACCESS_TOKEN
+      event_source: vsiem_alert
+      retry_max: 2
+
+    - name: ir-mailbox
+      kind: email
+      # disabled by default: an out-of-the-box install needs no SMTP server.
+      # Flip to true and set VSIEM_SMTP_PASSWORD once your relay is ready.
+      enabled: false
+      region: cn
+      min_severity: high
+      smtp_host: smtp.example.cn
+      smtp_port: 587
+      smtp_user: vsiem@example.cn
+      smtp_pass_env: VSIEM_SMTP_PASSWORD
+      starttls: true
+      from: vsiem@example.cn
+      to:
+        - ir@example.cn
+        - soc@example.cn
+      subject_prefix: '[VSiem P0]'
+
+    - name: soar-generic
+      kind: webhook
+      enabled: false
+      region: global
+      min_severity: high
+      webhook_url: ${SOAR_WEBHOOK_URL}
+      secret_env: SOAR_HMAC_SECRET
+      template: json
+      retry_max: 3
+
+tui:
+  theme: midnight          # midnight | daylight | mono
+  refresh_ms: 1000
+  frame_rate: 20
+  max_rows: 200
+  show_banner: true
+  unicode: true
+  mouse: false
+
+netx:
+  doh_timeout_ms: 3000
+  force_region: ""         # intl | cn | "" (auto)
+  probes:
+    - https://cloudflare-dns.com/dns-query?name=example.com&type=A
+    - https://223.5.5.5/resolve?name=example.com&type=A
+    - https://internetdb.shodan.io/1.1.1.1
+
+logging:
+  level: info
+  format: text
+  file: ""

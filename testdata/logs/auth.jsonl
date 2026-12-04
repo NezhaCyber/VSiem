@@ -1,0 +1,7 @@
+{"@timestamp": "2026-01-01T00:00:00Z", "client_ip": "203.0.113.9", "username": "alice", "action": "failed_login", "severity": "high", "event_type": "auth"}
+{"@timestamp": "2026-01-01T00:00:30Z", "client_ip": "203.0.113.9", "username": "alice", "action": "failed_login", "severity": "high", "event_type": "auth"}
+{"@timestamp": "2026-01-01T00:01:00Z", "client_ip": "203.0.113.9", "username": "alice", "action": "failed_login", "severity": "high", "event_type": "auth"}
+{"@timestamp": "2026-01-01T00:01:30Z", "client_ip": "203.0.113.9", "username": "alice", "action": "failed_login", "severity": "high", "event_type": "auth"}
+{"@timestamp": "2026-01-01T00:02:00Z", "client_ip": "203.0.113.9", "username": "alice", "action": "failed_login", "severity": "high", "event_type": "auth"}
+{"@timestamp": "2026-01-01T00:02:30Z", "client_ip": "203.0.113.9", "username": "alice", "action": "failed_login", "severity": "high", "event_type": "auth"}
+{"@timestamp": "2026-01-01T00:10:00Z", "client_ip": "198.51.100.4", "username": "alice", "action": "login_success", "severity": "low", "event_type": "auth"}
